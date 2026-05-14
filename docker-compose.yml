@@ -1,0 +1,64 @@
+version: '3.9'
+
+services:
+
+  # ─── PostgreSQL ───────────────────────────────
+  postgres:
+    container_name: postgres-db
+    image: postgres:17-alpine
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    ports:
+      - "${PG_LOCAL_PORT}:${PG_PORT}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ─── MongoDB ──────────────────────────────────
+  mongodb:
+    container_name: mongodb-container
+    image: mongo:6-jammy
+    restart: always
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=admin
+      - MONGO_INITDB_ROOT_PASSWORD=secret
+    volumes:
+      - ./mongodbdata:/data/db
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ─── NestJS App ───────────────────────────────
+  app:
+    container_name: nest-docker
+    build:
+      context: ./
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "${API_LOCAL_PORT}:${API_PORT}"
+    environment:
+      - API_PORT=${API_PORT}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - PG_PORT=${PG_PORT}
+      - MONGO_URI=${MONGO_URI}
